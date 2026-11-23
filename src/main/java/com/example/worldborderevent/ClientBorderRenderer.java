@@ -41,6 +41,7 @@ public final class ClientBorderRenderer {
     static volatile boolean vanillaStyle = true;  // ванильная текстура границы мира; /wbedebug style smooth — собственная
     private static boolean particleMode = false; // /wbedebug style vanilla|smooth
     private static final int LIGHT = 15728880;
+    static final double SHOW_DISTANCE = 60.0, FULL_DISTANCE = 40.0; // видимость стены по расстоянию до неё
 
     private static double scroll = 0, lastTime = -1;
     static volatile String lastInfo = "(не рисовалась)";
@@ -82,10 +83,13 @@ public final class ClientBorderRenderer {
         double r = ClientBorderState.getRadius(nether, partial);
         PoseStack pose = event.getPoseStack();
         var cam = event.getCamera().getPosition();
+        // Как у ванильной границы: стена появляется только вблизи. С 60 до 40 блоков проявляется, дальше 60 не рисуется вообще.
+        double minD = Math.min(Math.abs(r - Math.abs(cam.x)), Math.abs(r - Math.abs(cam.z)));
+        if (minD >= SHOW_DISTANCE) { lastInfo = String.format("стена скрыта: до ближайшей %.1f >= %.0f", minD, SHOW_DISTANCE); return; }
         pose.pushPose();
         pose.translate(-cam.x, -cam.y, -cam.z);
         Matrix4f m = pose.last().pose();
-        double view = Math.min(400, mc.options.getEffectiveRenderDistance() * 16 + 48);
+        double view = 80.0; // дальше стена всё равно не видна
 
         if (hideWall) { pose.popPose(); return; }
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
@@ -181,9 +185,13 @@ public final class ClientBorderRenderer {
         float vOf = (float) scroll;
         final double tw = vanillaStyle ? 2.0 : 8.0, th = vanillaStyle ? 2.0 : 16.0; // блоков на повтор текстуры
         // у самой стены полотно бледнеет, чтобы не было гигантских «пикселей»
-        double nearF = 0.35 + 0.65 * Math.max(0.0, Math.min(1.0, (dFixed - 1.5) / 6.0));
+        double x0 = (SHOW_DISTANCE - dFixed) / (SHOW_DISTANCE - FULL_DISTANCE);
+        double prox = Math.max(0.0, Math.min(1.0, x0));
+        prox = prox * prox * (3 - 2 * prox);
+        if (prox <= 0.0) return;
+        double nearF = prox;
         int aF = (int) (aFull * nearF);
-        double fadeStart = view * 0.5;
+        double fadeStart = 60.0;
         int n = Math.max(1, (int) Math.ceil((a1 - a0) / 24.0));
         for (int i = 0; i < n; i++) {
             double s0 = a0 + (a1 - a0) * i / n, s1 = a0 + (a1 - a0) * (i + 1) / n;
