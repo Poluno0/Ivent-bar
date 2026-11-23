@@ -85,11 +85,14 @@ public final class ClientBorderRenderer {
         var cam = event.getCamera().getPosition();
         // Как у ванильной границы: стена появляется только вблизи. С 60 до 40 блоков проявляется, дальше 60 не рисуется вообще.
         double minD = Math.min(Math.abs(r - Math.abs(cam.x)), Math.abs(r - Math.abs(cam.z)));
-        if (minD >= SHOW_DISTANCE) { lastInfo = String.format("стена скрыта: до ближайшей %.1f >= %.0f", minD, SHOW_DISTANCE); return; }
+        // Во время ивента стена плавно проявляется целиком в первые 3 секунды и остаётся видна с любого расстояния.
+        double ev = 0.0;
+        if (t >= 0) { double x = Math.min(1.0, t / 60.0); ev = x * x * (3 - 2 * x); }
+        if (minD >= SHOW_DISTANCE && ev <= 0.001) { lastInfo = String.format("стена скрыта: до ближайшей %.1f >= %.0f", minD, SHOW_DISTANCE); return; }
         pose.pushPose();
         pose.translate(-cam.x, -cam.y, -cam.z);
         Matrix4f m = pose.last().pose();
-        double view = 80.0; // дальше стена всё равно не видна
+        double view = 80.0 + ev * (Math.min(400, mc.options.getEffectiveRenderDistance() * 16 + 48) - 80.0);
 
         if (hideWall) { pose.popPose(); return; }
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
@@ -123,7 +126,7 @@ public final class ClientBorderRenderer {
         for (int side = 0; side < 4; side++) {
             int axis = side < 2 ? 0 : 1;
             double fixed = (side % 2 == 0) ? r : -r;
-            wallSide(vc, ov, m, cam, axis, fixed, 0.0, r, view, yFade, cr, cg, cb, aFull, dbg);
+            wallSide(vc, ov, m, cam, axis, fixed, 0.0, r, view, yFade, cr, cg, cb, aFull, dbg, ev);
         }
         lastInfo = String.format("t=%.1f fin=%b vis=%.2f glow=%.2f br=%.2f a=%d r=%.1f view=%.0f cam=(%.1f,%.1f,%.1f) sides:%s",
                 t, fin, vis, glow, br, aFull, r, view, cam.x, cam.y, cam.z, dbg);
@@ -174,7 +177,7 @@ public final class ClientBorderRenderer {
 
     /** Одна сторона стены, разбитая на сегменты вдоль: дальние сегменты плавно гаснут (убирает муар от мелкой текстуры). */
     private static void wallSide(VertexConsumer vc, boolean ov, Matrix4f m, net.minecraft.world.phys.Vec3 cam, int axis, double fixed, double offMag,
-                                 double r, double view, float yFade, int cr, int cg, int cb, int aFull, StringBuilder dbg) {
+                                 double r, double view, float yFade, int cr, int cg, int cb, int aFull, StringBuilder dbg, double ev) {
         double p = axis == 0 ? cam.z : cam.x;
         double camFixed = axis == 0 ? cam.x : cam.z;
         double a0 = Math.max(-r, p - view), a1 = Math.min(r, p + view);
@@ -188,10 +191,11 @@ public final class ClientBorderRenderer {
         double x0 = (SHOW_DISTANCE - dFixed) / (SHOW_DISTANCE - FULL_DISTANCE);
         double prox = Math.max(0.0, Math.min(1.0, x0));
         prox = prox * prox * (3 - 2 * prox);
+        prox = Math.max(prox, ev);
         if (prox <= 0.0) return;
         double nearF = prox;
         int aF = (int) (aFull * nearF);
-        double fadeStart = 60.0;
+        double fadeStart = 60.0 + ev * (view * 0.8 - 60.0);
         int n = Math.max(1, (int) Math.ceil((a1 - a0) / 24.0));
         for (int i = 0; i < n; i++) {
             double s0 = a0 + (a1 - a0) * i / n, s1 = a0 + (a1 - a0) * (i + 1) / n;
