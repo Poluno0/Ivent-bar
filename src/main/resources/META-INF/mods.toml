@@ -3,7 +3,7 @@ loaderVersion="[47,)"
 license="MIT"
 [[mods]]
 modId="worldborderevent"
-version="0.2.0"
+version="0.9.0"
 displayName="World Border Event"
 description='Cinematic textured energy barrier, animated retreat, resonance and particle effects.'
 [[dependencies.worldborderevent]]
