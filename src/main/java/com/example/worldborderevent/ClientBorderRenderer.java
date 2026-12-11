@@ -41,7 +41,8 @@ public final class ClientBorderRenderer {
     static volatile boolean vanillaStyle = true;  // ванильная текстура границы мира; /wbedebug style smooth — собственная
     private static boolean particleMode = false; // /wbedebug style vanilla|smooth
     private static final int LIGHT = 15728880;
-    static final double SHOW_DISTANCE = 60.0, FULL_DISTANCE = 40.0; // видимость стены по расстоянию до неё
+    static final double SHOW_DISTANCE = 100.0, FULL_DISTANCE = 80.0; // видимость стены по расстоянию до неё (перпендикулярно стене)
+    static final double ALONG_FADE_START = 250.0, ALONG_VIEW = 450.0; // видимость вдоль стены (в ширину): полностью до 250, исчезает к 450
 
     private static double scroll = 0, lastTime = -1;
     static volatile String lastInfo = "(не рисовалась)";
@@ -83,7 +84,7 @@ public final class ClientBorderRenderer {
         double r = ClientBorderState.getRadius(nether, partial);
         PoseStack pose = event.getPoseStack();
         var cam = event.getCamera().getPosition();
-        // Как у ванильной границы: стена появляется только вблизи. С 60 до 40 блоков проявляется, дальше 60 не рисуется вообще.
+        // Как у ванильной границы: стена появляется только вблизи. С 100 до 80 блоков проявляется, дальше 100 не рисуется вообще.
         double minD = Math.min(Math.abs(r - Math.abs(cam.x)), Math.abs(r - Math.abs(cam.z)));
         // Во время ивента стена плавно проявляется целиком в первые 3 секунды и остаётся видна с любого расстояния.
         double ev = 0.0;
@@ -92,7 +93,7 @@ public final class ClientBorderRenderer {
         pose.pushPose();
         pose.translate(-cam.x, -cam.y, -cam.z);
         Matrix4f m = pose.last().pose();
-        double view = 80.0 + ev * (Math.min(400, mc.options.getEffectiveRenderDistance() * 16 + 48) - 80.0);
+        double view = ALONG_VIEW;
 
         if (hideWall) { pose.popPose(); return; }
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
@@ -195,16 +196,18 @@ public final class ClientBorderRenderer {
         if (prox <= 0.0) return;
         double nearF = prox;
         int aF = (int) (aFull * nearF);
-        double fadeStart = 60.0 + ev * (view * 0.8 - 60.0);
-        int n = Math.max(1, (int) Math.ceil((a1 - a0) / 24.0));
+        double fadeStart = ALONG_FADE_START;
+        int n = Math.max(1, (int) Math.ceil((a1 - a0) / 12.0));
         for (int i = 0; i < n; i++) {
             double s0 = a0 + (a1 - a0) * i / n, s1 = a0 + (a1 - a0) * (i + 1) / n;
-            int al0 = (int) (aF * distFade(Math.hypot(dFixed, s0 - p), fadeStart, view));
-            int al1 = (int) (aF * distFade(Math.hypot(dFixed, s1 - p), fadeStart, view));
+            int al0 = (int) (aF * distFade(Math.abs(s0 - p), fadeStart, view));
+            int al1 = (int) (aF * distFade(Math.abs(s1 - p), fadeStart, view));
             if (al0 <= 0 && al1 <= 0) continue;
             float u0 = (float) (frac(s0 / tw) + scroll), u1 = u0 + (float) ((s1 - s0) / tw);
             quadA(vc, ov, m, axis, fixed + off, s0, s1, MIN_Y, yFade, u0, u1, (float) ((yFade - MIN_Y) / th) + vOf, vOf, cr, cg, cb, al0, al1, al0, al1);
-            quadA(vc, ov, m, axis, fixed + off, s0, s1, yFade, MAX_Y, u0, u1, vOf, vOf - (float) (FADE_HEIGHT / th), cr, cg, cb, al0, al1, 0, 0);
+            // верхняя зона затухания: альфа по сегменту постоянна (иначе диагональ между двумя треугольниками даёт видимые «треугольники» при взгляде вверх)
+            int alM = (al0 + al1) / 2;
+            quadA(vc, ov, m, axis, fixed + off, s0, s1, yFade, MAX_Y, u0, u1, vOf, vOf - (float) (FADE_HEIGHT / th), cr, cg, cb, alM, alM, 0, 0);
         }
     }
 

@@ -99,13 +99,11 @@ public final class BorderController {
             return 0;
         }
         beginEvent();
-        source.getServer().getPlayerList().broadcastSystemMessage(Component.literal("§3§lГраница пробуждается...§r Начинается низкий гул."), false);
         return 1;
     }
 
     private static int restartEvent(CommandSourceStack source) {
         beginEvent();
-        source.getServer().getPlayerList().broadcastSystemMessage(Component.literal("§b§lИвент границы перезапущен.§r Гул возвращается..."), false);
         return 1;
     }
 
@@ -200,7 +198,6 @@ public final class BorderController {
                 eventTick = 0;
                 persist();
                 broadcast();
-                event.getServer().getPlayerList().broadcastSystemMessage(Component.literal("§bГраница отступила. Ивент завершён."), false);
             } else {
                 if (eventTick % 20 == 0) persist();
                 broadcast(); // каждый тик: клиент плавно интерполирует и не отстаёт от физической границы
